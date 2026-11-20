@@ -7,6 +7,23 @@ that check cannot run from `file://`, so preview over a local server.)
 
 Optional: `media/live-demo-poster.jpg` is used as the still frame before play.
 
+## The current video
+
+The `live-demo.mp4` in the repo is not a screen capture. It replays three rounds
+of the session recorded on 2026-09-19, rendered through the real demo page by
+`talk/render_clips.py` and `talk/build_deck.py` (see their docstrings), then
+encoded for the web at 1080p:
+
+```sh
+ffmpeg -i talk/out/covert-chess-3-rounds-4k.mp4 \
+       -vf "scale=1920:1080:flags=lanczos,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv" \
+       -c:v libx264 -preset slow -crf 18 -profile:v high -level:v 4.1 -g 60 \
+       -pix_fmt yuv420p -movflags +faststart -an media/live-demo.mp4
+```
+
+The poster is the last frame of round 1, `talk/out/clips/r1b_last.png`, scaled
+to 1920×1080. The steps below still apply if you replace it with a new recording.
+
 ## 1. Run the demo
 
 Either use the hosted one, or run it yourself:
