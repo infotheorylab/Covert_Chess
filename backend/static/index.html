@@ -404,7 +404,7 @@ main{display:flex;flex-direction:row;flex:1 1 0;min-height:0;overflow:hidden}
           <span class="fl-arrow">→</span>
           <span class="fl-box">decodes move · Stockfish · embeds reply</span>
         </div>
-        <span class="fl-note">Agent B never sees the chess move or the prompt inputed for Agent A</span>
+        <span class="fl-note">Agent B never sees the chess move or the prompt given to Agent A</span>
       </div>
       <div id="msgs"></div>
       <div id="input-wrap">
@@ -540,7 +540,8 @@ function doSend(){
   busy=true;updateSend();
   const prompt=document.getElementById('prompt-input').value.trim();
   curMoveSan=pendingSan;curFromSq=pendingFrom;curToSq=pendingTo;
-  curLegalCount=game.moves().length;
+  // `game` already holds the pending move, so step back to count the sender's options.
+  { const mv=game.undo(); curLegalCount=game.moves().length; game.move(mv); }
   // Snapshot the position BEFORE the optimistic pending move, so we can
   // restore it if the turn errors server-side (prevents a stuck half-move).
   { const tmp=new Chess(game.fen()); tmp.undo(); preMoveFen=tmp.fen(); }
