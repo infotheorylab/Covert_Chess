@@ -11,3 +11,6 @@ model-cache/
 
 # screen-recording sources — only the encoded mp4 belongs in the repo
 media/*.mov
+
+# rendered talk clips and decks (large); rebuild with talk/render_clips.py + talk/build_deck.py
+talk/out/
