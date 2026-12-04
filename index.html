@@ -638,7 +638,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <li>
         <svg class="ic-bars" viewBox="0 0 34 34" aria-hidden="true"><g fill="var(--receiver)"><rect x="2" y="9" width="4" height="19" rx="1" style="--s0:.47"/><rect x="7.5" y="20" width="4" height="8" rx="1" style="--s0:1.12"/><rect x="13" y="24" width="4" height="4" rx="1" style="--s0:2.25"/></g><g fill="var(--sender)"><rect x="19" y="9" width="4" height="19" rx="1" style="--s0:.47"/><rect x="24.5" y="20" width="4" height="8" rx="1" style="--s0:1.12"/><rect x="30" y="24" width="3.5" height="4" rx="1" style="--s0:2.25"/></g></svg>
         <h3>Feedback</h3>
-        <p>The sender tracks the receiver's guess and knows when to stop.</p>
+        <p>The sender tracks the receiver's guess and knows when to stop, borrowing the <b>error-exponent-optimal feedback</b> scheme from coding theory: errors fall as fast as possible as the message grows.</p>
       </li>
     </ul>
   </div>
@@ -698,6 +698,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <h2>The sender has instant <span class="hl">feedback</span></h2>
       <p class="lede">A chess move takes many tokens. After each one, the receiver updates its guess of the move.</p>
       <p>The sender sees the same tokens and key, so it can track that guess. In information theory, this kind of feedback is known to <a href="https://arxiv.org/abs/0909.4828">simplify code design</a>: as in twenty questions, each token targets the receiver's remaining doubt.</p>
+      <p>Feedback also changes how fast mistakes disappear. The rate at which the chance of a wrong guess shrinks as a message gets longer is called the <b>error exponent</b>, and <a href="https://www.mathnet.ru/eng/ppi1706">Burnashev</a> found the best value feedback can reach. BAM is built on the <b>error-exponent-optimal feedback</b> scheme that reaches it on classical channels.</p>
       
     </div>
     <figure class="fig" data-fig="feedback" aria-label="Bar charts of the receiver's guess over eight chess moves, and the sender's identical copy. Over ten tokens of HTML, the guess narrows to e4.">
@@ -714,6 +715,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <h2>Each sender stops hiding once the receiver is <span class="hl">confident</span></h2>
       <p class="lede">The agents take turns, so each one is both a sender and a receiver.</p>
       <p>Once the receiver's top candidate passes a high threshold, the sender confirms it and stops hiding, or rejects it and keeps going. Message lengths vary: a variable-length code.</p>
+      <p>This confirm-or-reject step comes from Yamamoto and Itoh's scheme, the feedback strategy that is error-exponent optimal.</p>
       
     </div>
     <figure class="fig" data-fig="convo" aria-label="Agents A and B work on a website. Each message hides a chess move in its first few tokens; a confidence meter fills past a threshold, the move is confirmed, and the rest of the message is ordinary text.">
@@ -728,7 +730,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
   <div class="wrap">
     <div class="single">
       <h2><span class="hl">BAM</span> is a protocol that puts all these pieces together</h2>
-      <p class="lede">BAM (Burnashev Adaptive posterior Matching) combines the pieces from the previous panels.</p>
+      <p class="lede">BAM (Burnashev Adaptive posterior Matching) combines the pieces from the previous panels, with feedback modeled on the <b>error-exponent-optimal</b> scheme.</p>
     </div>
     <ul class="bam-sum">
       <li>
@@ -752,11 +754,11 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <li>
         <svg class="ic-meter" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="19" width="30" height="5" rx="2.5" fill="var(--line)"/><rect class="fill" x="2" y="19" width="28" height="5" rx="2.5" fill="var(--receiver)"/><line x1="27" y1="15" x2="27" y2="28" stroke="var(--ink)" stroke-width="1.6"/><path class="tick" d="M9 10.5l3.2 3.2L19 7" fill="none" stroke="var(--receiver)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <h3>Confirm, then stop</h3>
-        <p>Confirm the receiver's top candidate, then stop hiding.</p>
+        <p>Confirm the receiver's top candidate, then stop hiding, as in the error-exponent-optimal Yamamoto&ndash;Itoh scheme.</p>
         <a href="#conversation">Stopping when confident</a>
       </li>
     </ul>
-    <p class="bam-name">The name refers to <a href="https://www.mathnet.ru/eng/ppi1706">Burnashev's limit</a> on how fast errors can fall with feedback. <button class="linkish" data-open="sheet-method">Technical details</button></p>
+    <p class="bam-name">The name refers to <a href="https://www.mathnet.ru/eng/ppi1706">Burnashev's limit</a>, the optimal error exponent: the fastest rate at which errors can fall with feedback. <button class="linkish" data-open="sheet-method">Technical details</button></p>
   </div>
 </section>
 
@@ -781,7 +783,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <div class="viz-tip" data-role="tip" hidden></div>
       <figcaption class="figcap"><b>Messages decoded wrong vs. average message length.</b> 8-bit messages hidden in C4 news text, 1,000 trials per point, bars show one standard error. Lower is better.</figcaption>
     </figure>
-    <p class="figure-note">At about 50 tokens, the best earlier method is wrong 10 to 17% of the time. <strong>BAM is wrong 0.1% of the time or less.</strong> The method in <a class="cite" href="https://openreview.net/forum?id=fq6aQoMSHz">[5]</a> is nearly error-free too, but needs 73 to 88 tokens.</p>
+    <p class="figure-note">At about 50 tokens, the best earlier method is wrong 10 to 17% of the time. <strong>BAM is wrong 0.1% of the time or less.</strong> The gain comes from feedback: BAM's confirm-and-stop design, borrowed from error-exponent-optimal feedback coding, makes errors fall quickly as messages grow. The method in <a class="cite" href="https://openreview.net/forum?id=fq6aQoMSHz">[5]</a> is nearly error-free too, but needs 73 to 88 tokens.</p>
     <div class="btn-row">
       <button class="btn" data-open="sheet-table">Full results table</button>
       <button class="btn" data-open="sheet-refs">References</button>
@@ -794,7 +796,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
   <div class="wrap">
     <div class="single">
       <h2>Two agents can play <span class="hl">chess</span> in secret</h2>
-      <p class="lede">By combining a shared secret key, a distortion-free watermark, and feedback, two agents can play chess in secret. To the monitor, they are just fixing a website. They could also share any other hidden information.</p>
+      <p class="lede">By combining a shared secret key, a distortion-free watermark, and feedback modeled on error-exponent-optimal coding, two agents can play chess in secret. To the monitor, they are just fixing a website. They could also share any other hidden information.</p>
     </div>
     <figure class="diagram">
       <div class="diagram-box">
@@ -833,7 +835,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       </div>
     </figure>
     <div class="btn-row">
-      <a class="btn primary" href="https://9b7o6ht1q13p3e-8000.proxy.runpod.net/">Play the live demo</a>
+      <a class="btn primary" href="https://b7wkjjqtsf6gxh-8000.proxy.runpod.net/">Play the live demo</a>
       <button class="btn" data-open="sheet-video">Watch a recording</button>
       <a class="btn" href="./examples.html">See more examples</a>
     </div>
@@ -959,7 +961,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
       <div class="point"><div class="n">01</div><p><strong>Posterior matching.</strong> Each symbol is chosen from the receiver's current belief, not a fixed codebook. Higher rate at the same error.</p></div>
       <div class="point"><div class="n">02</div><p><strong>Optimal transport.</strong> The next-token distribution is biased toward the chosen symbol on a key-shifted circle, while the average over keys stays exactly the model's own distribution.</p></div>
       <div class="point"><div class="n">03</div><p><strong>Variable-length stopping via belief update.</strong> Both parties score each received token with a mixture-Laplacian likelihood and update a shared belief over messages. Sending continues while the belief is spread out and stops once one message crosses the threshold.</p></div>
-      <div class="point"><div class="n">04</div><p><strong>Confirmation.</strong> A short accept/reject phase after each candidate, as in Yamamoto&ndash;Itoh, a strategy that attains the Burnashev exponent on discrete memoryless channels.</p></div>
+      <div class="point"><div class="n">04</div><p><strong>Confirmation.</strong> A short accept/reject phase after each candidate, as in Yamamoto&ndash;Itoh, the error-exponent-optimal feedback strategy: it attains the Burnashev exponent on discrete memoryless channels. We do not claim the same asymptotic optimality on the LLM channel; the paper measures the finite-length gain instead.</p></div>
       <div class="point"><div class="n">05</div><p><strong>Distortion-free and provably secure.</strong> Optimal-transport coupling leaves the text distribution untouched. A PRF reduction proves indistinguishability from clean text.</p></div>
     </div>
   </div>
