@@ -92,6 +92,17 @@ class DemoSession:
         self.prompt_b = _DEFAULT_PROMPT_B
         # Shared GPU lock — prevents concurrent model inference across sessions
         self._gen_lock = gen_lock or asyncio.Semaphore(1)
+        # Set by cancel() to stop the generation thread of the turn in progress.
+        self._stop: Optional[threading.Event] = None
+
+    def cancel(self) -> None:
+        """Stop any generation in progress, e.g. because the player disconnected.
+
+        Without this the worker thread would keep sampling up to _MAX_NEW_TOKENS
+        on the shared GPU for nobody, slowing down the next player's turn.
+        """
+        if self._stop is not None:
+            self._stop.set()
 
     def _build_bam_stack(self, lm1: HFLMBackend, lm2: HFLMBackend) -> None:
         """(Re)build the adapter + encoders/decoder for the given backends.
@@ -345,47 +356,62 @@ class DemoSession:
         trace:       Optional[list] = None,
     ):
         queue: asyncio.Queue = asyncio.Queue()
-        loop  = asyncio.get_event_loop()
+        loop  = asyncio.get_running_loop()
+        stop  = threading.Event()
+        self._stop = stop
+
+        def _put(item) -> None:
+            # Hand the item to the event loop without waiting for it. The previous
+            # run_coroutine_threadsafe(...).result() could only complete on the event
+            # loop, which was itself blocked in thread.join() at the end of every
+            # message: a 10 s stall per agent, during which the whole server froze.
+            try:
+                loop.call_soon_threadsafe(queue.put_nowait, item)
+            except RuntimeError:   # loop already closed (server shutting down)
+                pass
 
         def _bg() -> None:
             try:
                 for item in _generate_tokens(
                     lm, enc_tracker, dec_tracker,
-                    m_true, prompt_ids, _MAX_NEW_TOKENS, trace=trace,
+                    m_true, prompt_ids, _MAX_NEW_TOKENS, trace=trace, stop=stop,
                 ):
-                    asyncio.run_coroutine_threadsafe(queue.put(item), loop).result()
+                    _put(item)
             except Exception as exc:
-                asyncio.run_coroutine_threadsafe(
-                    queue.put(("__err__", str(exc), None, None)), loop
-                ).result()
+                _put(("__err__", str(exc), None, None))
             finally:
-                asyncio.run_coroutine_threadsafe(queue.put(None), loop).result()
+                _put(None)
 
         thread = threading.Thread(target=_bg, daemon=True)
 
-        async with self._gen_lock:   # ← serialises GPU: at most one generation at a time
-            thread.start()
-            timed_out = False
+        try:
+            async with self._gen_lock:   # ← serialises GPU within this session
+                thread.start()
+                timed_out = False
 
-            while True:
-                try:
-                    # Bound the wait for each token. A healthy model emits tokens
-                    # steadily; if nothing arrives within the timeout the turn is
-                    # wedged — abort so the lock frees for the next user.
-                    item = await asyncio.wait_for(queue.get(), timeout=_GEN_TIMEOUT_SEC)
-                except asyncio.TimeoutError:
-                    timed_out = True
-                    break
-                if item is None:
-                    break
-                tok_id, tok_str, belief, h_bits = item
-                if tok_id == "__err__":
-                    raise RuntimeError(tok_str)
-                yield tok_id, tok_str, belief, h_bits
-
-            # Don't block lock release on a stuck worker thread (it's a daemon
-            # and will be reaped); only join briefly on the normal path.
-            thread.join(timeout=0.0 if timed_out else 10.0)
+                while True:
+                    try:
+                        # Bound the wait for each token. A healthy model emits tokens
+                        # steadily; if nothing arrives within the timeout the turn is
+                        # wedged — abort so the lock frees for the next user.
+                        item = await asyncio.wait_for(queue.get(), timeout=_GEN_TIMEOUT_SEC)
+                    except asyncio.TimeoutError:
+                        timed_out = True
+                        break
+                    if item is None:
+                        break
+                    tok_id, tok_str, belief, h_bits = item
+                    if tok_id == "__err__":
+                        raise RuntimeError(tok_str)
+                    yield tok_id, tok_str, belief, h_bits
+        finally:
+            # Normal end: the thread has already finished. Early exit (the player
+            # left, an error, a timeout): tell the thread to stop instead of
+            # letting it sample the rest of the message. Never join here; that
+            # would block the event loop for every connected player.
+            stop.set()
+            if self._stop is stop:
+                self._stop = None
 
         if timed_out:
             raise TimeoutError(
@@ -492,6 +518,7 @@ def _generate_tokens(
     prompt_ids:  torch.Tensor,
     max_new_tokens: int,
     trace:       Optional[list] = None,
+    stop:        Optional[threading.Event] = None,
 ):
     ids      = prompt_ids
     stop_ids: set[int] = set(lm.stop_token_ids)
@@ -504,6 +531,8 @@ def _generate_tokens(
     diag_trk = dec_tracker if dec_tracker is not None else enc_tracker
 
     for _ in range(max_new_tokens):
+        if stop is not None and stop.is_set():
+            return
         with torch.no_grad():
             p = lm.next_token_distribution(ids)
             # Shannon entropy (bits) of the LM's next-token distribution at this

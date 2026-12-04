@@ -467,6 +467,7 @@ sessionStorage.setItem('bam-sid', SESSION_ID);
 let game=new Chess(), board=null, ws=null;
 let pendingSan=null, pendingUci=null, pendingFrom=null, pendingTo=null;
 let busy=false;
+let sessionEnded=false;   // set when the server ends the game on purpose (idle, turn cap, full)
 let curExDiv=null, curABub=null, curBBub=null;
 let storedEngineMove=null, storedEngineSan=null;
 let curFromSq=null, curToSq=null, curMoveSan=null, curLegalCount=null;
@@ -567,14 +568,57 @@ function handleMsg(d){
       setConn(true);status('Ready — drag a piece to start');
       clearMsgs();addSys('Make a move, type a prompt, click Send.\nClick Decode on the AI\'s reply to reveal the hidden chess move.');
       if(d.models){populateModels(d.models, d.active_model);}
-      updateSend();break;
+      if(d.allow_model_switch===false){
+        // The public demo runs one model for everyone; hide the picker.
+        const sel=document.getElementById('model-select');
+        sel.style.display='none';
+        const lab=sel.previousElementSibling;
+        if(lab&&lab.textContent.trim()==='Model:')lab.style.display='none';
+      }
+      busy=false;updateSend();break;
+    case 'lobby': {
+      // All seats are taken: wait in line. The server admits us automatically.
+      busy=true;updateSend();
+      document.getElementById('connect-panel').classList.remove('show');
+      const mins=Math.max(1,Math.round((d.eta_s||0)/60));
+      status(`In line for a seat: #${d.position}`);
+      let el=document.getElementById('lobby-msg');
+      if(!el){
+        clearMsgs();
+        el=document.createElement('div');el.id='lobby-msg';el.className='sys-msg';
+        document.getElementById('msgs').appendChild(el);
+      }
+      el.textContent=`The demo is busy right now. You are #${d.position} in line `+
+        `(about ${mins} min). Keep this page open: the game starts by itself when a seat frees up.`;
+      if(d.recording_url){
+        el.appendChild(document.createElement('br'));
+        const a=document.createElement('a');a.href=d.recording_url;a.target='_blank';a.rel='noopener';
+        a.textContent='Watch a recording while you wait';el.appendChild(a);
+      }
+      break;
+    }
+    case 'busy':
+    case 'session_end': {
+      // The server is closing this connection on purpose: say why, and don't
+      // offer the reconnect panel (a reload starts a fresh game or place in line).
+      sessionEnded=true;busy=true;updateSend();
+      addSys(d.msg||'This game has ended. Reload the page to play again.');
+      if(d.recording_url){
+        const a=document.createElement('a');a.href=d.recording_url;a.target='_blank';a.rel='noopener';
+        a.textContent='Watch a recording';a.className='sys-msg';
+        document.getElementById('msgs').appendChild(a);scroll();
+      }
+      status(d.type==='busy'?'The demo is full — try again soon':'Game over — reload to play again');
+      break;
+    }
     case 'status': status(d.msg);break;
     case 'queue':
       // Position in the shared-GPU queue. ahead>0 means others are generating
       // first; ahead==0 means this user's turn is now being processed.
       if(d.ahead && d.ahead > 0){
         const n=d.ahead;
-        status(`Waiting for the GPU — ${n} ${n===1?'turn':'turns'} ahead of you…`);
+        const eta=d.eta_s?` (about ${d.eta_s} s)`:'';
+        status(`Waiting for the GPU — ${n} ${n===1?'turn':'turns'} ahead of you${eta}…`);
       }
       // ahead==0: generation is starting; the subsequent status/token messages
       // will overwrite this, so no action needed here.
@@ -959,7 +1003,9 @@ function connect(manualUrl) {
   ws = new WebSocket(url);
   ws.onopen    = () => { status('Connected — loading model…'); setConn(true); };
   ws.onclose   = () => {
-    setConn(false); status('Disconnected');
+    setConn(false);
+    if (sessionEnded) return;   // the server already said why; keep that message up
+    status('Disconnected');
     busy = false; updateSend();
     // Show connect panel again so user can reconnect
     document.getElementById('connect-panel').classList.add('show');

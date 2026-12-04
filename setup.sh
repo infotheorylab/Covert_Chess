@@ -74,18 +74,12 @@ huggingface-cli login
 # phi-4 is ungated (no licence step), but it is ~29 GB — see the quota note in step 0.
 pip install "transformers==4.46.3" "tokenizers>=0.20,<0.21"
 
-## 5. Start server inside screen (survives terminal disconnect)
-fuser -k 8000/tcp   # clear port first
-screen -S bam
-cd /Covert_Chess/backend
-export PYTHONPATH=/Covert_Chess/backend/arcmark:$PYTHONPATH
-# HF_HOME etc. are already exported via ~/.bashrc; re-export here in case this
-# screen was started from a shell that predates the edit above.
-export HF_HOME=/workspace/hf-cache
-export HUGGINGFACE_HUB_CACHE=/workspace/hf-cache/hub
-nohup uvicorn server:app --host 0.0.0.0 --port 8000 --workers 1 > server.log 2>&1 &
-# Press Ctrl+A then D to detach — server keeps running
-# To reattach: screen -r bam
+## 5. Start the server (detached: survives terminal disconnect, no screen needed)
+bash /Covert_Chess/start_demo.sh
+# Stops any server on port 8000, starts a new one with the crowd settings
+# (8 seats, turn queue, waiting room), and prints /health once it is up.
+# Log: /workspace/demo-server.log. Change a setting with e.g.
+#   MAX_SESSIONS=12 bash /Covert_Chess/start_demo.sh
 
 ## 6. Get public URL
 # RunPod dashboard → your pod → Connect → HTTP Service → 8000
@@ -98,13 +92,12 @@ nohup uvicorn server:app --host 0.0.0.0 --port 8000 --workers 1 > server.log 2>&
 
 # (a) THE TERMINAL — already handled by step 5, but know how to verify it.
 # The RunPod web terminal is just a shell: when the tab closes or your network
-# blips, its child processes get SIGHUP and die. Running uvicorn inside screen
-# makes it a child of the screen session instead, so the terminal becomes
-# disposable. After any disconnect, from a fresh terminal:
-screen -ls                        # expect a detached "bam" session
+# blips, its child processes get SIGHUP and die. start_demo.sh launches uvicorn
+# with setsid, outside the terminal's session, so the terminal is disposable.
+# After any disconnect, from a fresh terminal:
 curl -s localhost:8000/health     # expect {"status":"ok",...} — it never went down
-screen -r bam                     # reattach only if you need the logs
-# If screen -ls lists nothing, uvicorn was started outside screen — redo step 5.
+tail -f /workspace/demo-server.log   # only if you need the logs
+# If health fails, the server was started in a terminal's foreground — redo step 5.
 
 # (b) THE BROWSER'S WEBSOCKET — the one that will interrupt a demo.
 # The app talks over a WebSocket and *.proxy.runpod.net sits in front of it.
@@ -137,11 +130,8 @@ screen -r bam                     # reattach only if you need the logs
 
 ## ── After pushing local changes, update pod ──────────────────────────
 # No pod restart needed. Just:
-screen -r bam
-# Ctrl+C to stop uvicorn
 cd /Covert_Chess && git pull
-cd backend
-export PYTHONPATH=/Covert_Chess/backend/arcmark:$PYTHONPATH
-uvicorn server:app --host 0.0.0.0 --port 8000 --workers 1
-# Note: static file changes (HTML/CSS/JS) take effect immediately without restart
-# Python changes (server.py, session.py) require uvicorn restart
+bash /Covert_Chess/start_demo.sh   # only needed for Python changes
+# Static file changes (HTML/CSS/JS) take effect immediately without a restart.
+# Python changes (server.py, session.py) need the restart, which drops the games
+# in progress; check `curl -s localhost:8000/health` for "sessions" first.
